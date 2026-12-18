@@ -1,7 +1,12 @@
 using Niivue
 using Test
+using Aqua
 
 @testset "Niivue.jl" begin
+    @testset "Aqua" begin
+        Aqua.test_all(Niivue)
+    end
+
     @testset "Viewer creation" begin
         @test niivue() isa Niivue.NiivueViewer
         @test niivue(width=800, height=600) isa Niivue.NiivueViewer
