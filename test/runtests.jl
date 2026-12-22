@@ -1,4 +1,5 @@
 using Niivue
+using NIfTI
 using Test
 using Aqua
 
@@ -81,6 +82,64 @@ using Aqua
         v = Niivue.resolve_volumes(arr)[1]
         @test v[:url] isa AbstractVector{UInt8}
         @test v[:name] == "Image.nii"
+    end
+
+    @testset "NIfTI conversion" begin
+        function roundtrip(volume; ni_args...)
+            v = only(Niivue.resolve_volumes(volume; ni_args...))
+            path = tempname()
+            write(path, v[:url])
+            return niread(path)
+        end
+        header_fields(vol) = [getfield(vol.header, f) for f in fieldnames(typeof(vol.header))]
+
+        raw = reshape(Int16.(1:120), 4, 5, 6)
+        orientation = Float32[0 -2 0 10; 1.5 0 0 -20; 0 0 3 30]
+
+        @testset "NIVolume keeps its header (nifti2=$nifti2)" for nifti2 in (false, true)
+            vol = NIVolume(raw; orientation, time_step=2, scl_slope=0.5, scl_inter=-3, descrip="scan", nifti2)
+            for input in (vol, [vol], Dict(:url => vol))
+                out = roundtrip(input)
+                @test getaffine(out) == getaffine(vol) == [orientation; 0 0 0 1]
+                @test out.header.pixdim == vol.header.pixdim
+                @test out.header.pixdim[2:4] == (1.5, 2, 3)
+                @test out.header.xyzt_units == vol.header.xyzt_units
+                @test out.header.datatype == 4
+                @test (out.header.scl_slope, out.header.scl_inter) == (0.5, -3)
+                @test out.raw isa Array{Int16,3}
+                @test out.raw == raw
+                @test out == vol
+                @test header_fields(out) == header_fields(vol)
+            end
+            bytes = Niivue.resolve_volumes(vol)[1][:url]
+            @test length(bytes) == vol.header.vox_offset + sizeof(raw)
+        end
+
+        @testset "Header of a .hdr/.img pair" for (pair_magic, nifti2) in (
+            (b"ni1\0", false), (b"ni2\0\r\n\x1a\n", true), (zeros(UInt8, 4), false), # Analyze 7.5
+        )
+            vol = NIVolume(raw; orientation, nifti2)
+            single_file_magic = vol.header.magic
+            vol.header.magic = Tuple(pair_magic)
+            out = roundtrip(vol)
+            @test out.header.magic == single_file_magic
+            @test out.raw == raw
+            @test vol.header.magic == Tuple(pair_magic)
+        end
+
+        @testset "One-dimensional NIVolume" begin
+            @test roundtrip(NIVolume(Int16[1, 2, 3])).raw == [1, 2, 3]
+        end
+
+        @testset "Header arguments" begin
+            out = roundtrip(raw; voxel_size=(2, 3, 4))
+            @test out.raw == raw
+            @test out.header.pixdim[2:4] == (2, 3, 4)
+
+            vol = NIVolume(raw; orientation)
+            out = @test_logs (:warn, r"ignored") roundtrip(vol; voxel_size=(2, 3, 4))
+            @test out.header.pixdim == vol.header.pixdim
+        end
     end
 
     @testset "resolve_meshes" begin
