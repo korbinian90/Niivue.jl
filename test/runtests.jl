@@ -115,14 +115,20 @@ using Aqua
             @test length(bytes) == vol.header.vox_offset + sizeof(raw)
         end
 
-        @testset "Header of a .hdr/.img pair" begin
-            vol = NIVolume(raw; orientation)
-            pair_magic = Tuple(b"ni1\0")
-            vol.header.magic = pair_magic
+        @testset "Header of a .hdr/.img pair" for (pair_magic, nifti2) in (
+            (b"ni1\0", false), (b"ni2\0\r\n\x1a\n", true), (zeros(UInt8, 4), false), # Analyze 7.5
+        )
+            vol = NIVolume(raw; orientation, nifti2)
+            single_file_magic = vol.header.magic
+            vol.header.magic = Tuple(pair_magic)
             out = roundtrip(vol)
-            @test out.header.magic == Tuple(b"n+1\0")
+            @test out.header.magic == single_file_magic
             @test out.raw == raw
-            @test vol.header.magic == pair_magic
+            @test vol.header.magic == Tuple(pair_magic)
+        end
+
+        @testset "One-dimensional NIVolume" begin
+            @test roundtrip(NIVolume(Int16[1, 2, 3])).raw == [1, 2, 3]
         end
 
         @testset "Header arguments" begin

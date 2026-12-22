@@ -72,7 +72,7 @@ struct NiivueViewer
 end
 
 function resolve_volumes(volumes; ni_args...)
-    if !(volumes isa AbstractVector)
+    if !(volumes isa AbstractVector) || volumes isa NIVolume
         volumes = [volumes]
     end
     volumes = [(!(v isa Dict) ? Dict{Symbol, Any}(:url => v) : v) for v in volumes]
@@ -98,9 +98,9 @@ function nifti_bytes(vol::NIVolume; ni_args...)
     if !isempty(ni_args)
         @warn "Header arguments are ignored for an NIVolume, which keeps its own header" ignored = keys(ni_args)
     end
-    # Volumes read from a .hdr/.img pair need the single-file magic ("n+1" instead of "ni1")
+    # Volumes read from a .hdr/.img pair need the single-file magic
     header = deepcopy(vol.header)
-    header.magic = Base.setindex(header.magic, UInt8('+'), 2)
+    header.magic = Tuple(header.sizeof_hdr == 540 ? b"n+2\0\r\n\x1a\n" : b"n+1\0")
     buf = IOBuffer()
     write(buf, NIVolume(header, vol.extensions, vol.raw))
     return take!(buf)
