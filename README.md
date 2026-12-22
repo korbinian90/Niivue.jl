@@ -31,6 +31,14 @@ arr = rand(50,50,20)
 nv = niivue(arr)
 ```
 
+An `NIVolume` from [NIfTI.jl](https://github.com/JuliaNeuroscience/NIfTI.jl) is shown with its own header (orientation, voxel size, scaling):
+
+```julia
+using NIfTI
+
+nv = niivue(niread("image.nii"))
+```
+
 ## Use settings
 
 ```julia

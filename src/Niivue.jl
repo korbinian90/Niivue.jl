@@ -84,17 +84,28 @@ function resolve_volumes(volumes; ni_args...)
                 v[:name] = v[:url]
             end
             v[:url] = read(v[:url])
-        elseif v[:url] isa AbstractArray && ndims(v[:url]) > 1
+        elseif v[:url] isa NIVolume || (v[:url] isa AbstractArray && ndims(v[:url]) > 1)
             if !haskey(v, :name)
                 v[:name] = "Image.nii"
             end
-            buf = IOBuffer()
-            write(buf, NIVolume(v[:url]; ni_args...))
-            v[:url] = buf.data
+            v[:url] = nifti_bytes(v[:url]; ni_args...)
         end
     end
     return volumes
 end
+
+function nifti_bytes(vol::NIVolume; ni_args...)
+    if !isempty(ni_args)
+        @warn "Header arguments are ignored for an NIVolume, which keeps its own header" ignored = keys(ni_args)
+    end
+    # Volumes read from a .hdr/.img pair need the single-file magic ("n+1" instead of "ni1")
+    header = deepcopy(vol.header)
+    header.magic = Base.setindex(header.magic, UInt8('+'), 2)
+    buf = IOBuffer()
+    write(buf, NIVolume(header, vol.extensions, vol.raw))
+    return take!(buf)
+end
+nifti_bytes(array::AbstractArray; ni_args...) = nifti_bytes(NIVolume(array; ni_args...))
 
 function resolve_meshes(meshes)
     if !(meshes isa AbstractVector)
